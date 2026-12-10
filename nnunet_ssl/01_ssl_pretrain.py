@@ -90,6 +90,9 @@ def main():
         opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
     g = torch.Generator(device=dev); g.manual_seed(a.seed)
     amp = dev == "cuda"
+    bf16 = amp and torch.cuda.is_bf16_supported(including_emulation=False)
+    adt = torch.bfloat16 if bf16 else torch.float16          # T4/P100 (Kaggle): fp16 + GradScaler
+    scaler = torch.amp.GradScaler(enabled=amp and not bf16)
     t0, step = time.time(), 0
     for ep in range(a.epochs):
         net.train()
@@ -98,16 +101,17 @@ def main():
         for b in range(steps_per_ep):
             x = augment(imgs[perm[b * a.bs:(b + 1) * a.bs]], g)
             m = random_mask(x.shape[0], H, W, a.patch, a.mask_ratio, dev)
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=amp):
+            with torch.autocast(dev, dtype=adt, enabled=amp):
                 out = net(x * (1 - m))
                 if isinstance(out, (list, tuple)):
                     out = out[0]
             d = (out.float() - x)
             loss = ((d.abs() + d ** 2) * m).sum() / m.sum().clamp(min=1)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-            opt.step(); sched.step(); step += 1
+            scaler.step(opt); scaler.update(); sched.step(); step += 1
             run += loss.item()
         print(f"ep {ep+1}/{a.epochs} loss {run/steps_per_ep:.4f} lr {sched.get_last_lr()[0]:.2e} {time.time()-t0:.0f}s", flush=True)
         if (ep + 1) % 25 == 0 or ep + 1 == a.epochs:
