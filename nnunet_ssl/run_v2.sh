@@ -27,7 +27,18 @@ D=Dataset501_RaidiumCT
 PLANS=$nnUNet_preprocessed/$D/nnUNetResEncUNetMPlans.json
 RAW=$nnUNet_raw/$D; GT=$RAW/labelsTr; ANN=$RAW/annotated_labels.json
 python - <<PY
-import json; s=json.load(open("$nnUNet_preprocessed/$D/splits_final.json")); json.dump(s[0]["val"], open("$W/val_cases.json","w")); print("fold0 val cases:", len(s[0]["val"]))
+# nnU-Net only creates splits_final.json when training starts -> create the (seeded) 5-fold split now, before any pseudo case exists
+import json, os
+from nnunetv2.training.dataloading.nnunet_dataset import infer_dataset_class
+from nnunetv2.utilities.crossval_split import generate_crossval_split
+from batchgenerators.utilities.file_and_folder_operations import save_json
+folder = "$nnUNet_preprocessed/$D/nnUNetPlans_2d"
+ids = sorted(infer_dataset_class(folder).get_identifiers(folder))
+sf = "$nnUNet_preprocessed/$D/splits_final.json"
+if not os.path.isfile(sf):
+    save_json(generate_crossval_split(ids, seed=12345, n_splits=5), sf)
+s = json.load(open(sf)); json.dump(s[0]["val"], open("$W/val_cases.json", "w"))
+print("cases:", len(ids), "| fold0 train/val:", len(s[0]["train"]), len(s[0]["val"]))
 PY
 python 00b_mine_pairs.py --labels_dir $GT --out $W/pairs.json | tee $W/pairs_report.txt | tail -25
 
