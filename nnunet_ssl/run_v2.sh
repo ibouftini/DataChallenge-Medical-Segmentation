@@ -84,7 +84,7 @@ say "S2 main run ($INIT init)"
 ( [ "$INIT" = ssl ] && export INIT_CKPT=$SSL || unset INIT_CKPT SSL_CKPT; train main $MAIN_MIN ) || echo "!! main failed"
 MAINF=$W/nn/res_main/$D/nnUNetTrainerV2__nnUNetResEncUNetMPlans__2d/fold_0/checkpoint_final.pth
 mkdir -p $W/pred_main && python 03_predict.py --plans $PLANS --ckpt $MAINF --in_dir $W/work/imagesTs --out_dir $W/pred_main \
-  && python 05_make_submission.py --pred_dir $W/pred_main --out $W/submission_main.csv
+  && python 05_make_submission.py --pred_dir $W/pred_main --out $W/submission_main.csv --expect ${N_TEST:-500}
 
 # ---------------- S3: pseudo labels ----------------
 say "S3 pseudo labels"
@@ -97,7 +97,7 @@ say "S4 stage C"
 ( export INIT_CKPT=$MAINF NNUNET_LR=0.005 NNUNET_WARMUP=2 ENC_LR_MULT=1.0 PSEUDO_SHARE=0.4; train c $C_MIN ) || echo "!! stage C failed"
 CF=$W/nn/res_c/$D/nnUNetTrainerV2__nnUNetResEncUNetMPlans__2d/fold_0/checkpoint_final.pth
 mkdir -p $W/pred_c && python 03_predict.py --plans $PLANS --ckpt $CF --in_dir $W/work/imagesTs --out_dir $W/pred_c \
-  && python 05_make_submission.py --pred_dir $W/pred_c --out $W/submission_pseudo.csv
+  && python 05_make_submission.py --pred_dir $W/pred_c --out $W/submission_pseudo.csv --expect ${N_TEST:-500}
 
 # ---------------- S5: summary ----------------
 say "SUMMARY"
